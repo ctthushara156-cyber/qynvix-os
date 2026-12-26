@@ -1,0 +1,98 @@
+# ==============================================================================
+# QYNVIX OS — Publish Permanent GitHub Release (Split 1.5 GB Resumable ISO Parts)
+# ==============================================================================
+# Downloads an already-built QYNVIX ISO artifact inside GitHub's data center,
+# splits it into 1500 MB chunks (under GitHub Releases' 2 GiB per-file limit),
+# generates SHA-256 checksums, and publishes a permanent Release with resumable
+# direct downloads.
+# ==============================================================================
+name: Publish QYNVIX ISO Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Workflow Run ID containing QYNVIX-universal-x86_64-ISO artifact"
+        required: true
+        default: "51971724429"
+        type: string
+      artifact_name:
+        description: "Artifact name to publish"
+        required: true
+        default: "QYNVIX-universal-x86_64-ISO"
+        type: string
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc
+          df -h
+
+      - name: Download built QYNVIX ISO artifact from Run ${{ inputs.run_id }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name }}
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: work-iso
+
+      - name: Verify ISO checksum and split into 1500 MB resumable parts
+        run: |
+          cd work-iso
+          ls -lh
+          ISO_FILE="$(ls *.iso | head -n 1)"
+          if [ -f "${ISO_FILE}.sha256" ]; then
+            sha256sum -c "${ISO_FILE}.sha256"
+          else
+            sha256sum "${ISO_FILE}" > "${ISO_FILE}.sha256"
+          fi
+
+          mkdir -p ../release-assets
+          cp "${ISO_FILE}.sha256" ../release-assets/
+          split -b 1500M -d -a 2 "${ISO_FILE}" "../release-assets/${ISO_FILE}.part."
+
+          cd ../release-assets
+          sha256sum *.part.* > PARTS-SHA256SUMS.txt
+          ls -lh
+
+      - name: Publish permanent GitHub Release ${{ inputs.tag }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.tag }}"
+          NOTES=$(cat <<'EOF'
+          ## QYNVIX OS 1.0 (Aurora) — Flagship Universal Laptop Edition
+
+          - **Desktop:** Clean, gesture-first GNOME Wayland + 4K Dynamic QYNVIX Aurora Wallpapers + Plymouth Boot Splash
+          - **Hardware & Auto-Drivers:** Full `linux-firmware`, Intel/AMD GPUs + VA-API/Vulkan hardware video acceleration, PipeWire + Intel SOF audio, Wi-Fi/Bluetooth/WWAN + resume recovery, Thunderbolt/USB4, `fwupd` LVFS, QYNVIX Welcome & Auto-Driver Center, `qynvix-doctor`
+          - **Security & Updates:** Immutable `bootc` rootfs, SELinux Enforcing, `firewalld`, kernel hardening, LUKS2 encryption support, Google Safe Browsing Enhanced Protection, Sigstore-signed automatic atomic OTA updates
+
+          ### How to Reassemble `QYNVIX-x86_64.iso`
+          Download all `.part.*` files into the same folder, then combine them:
+          - **Windows (cmd):** `copy /b QYNVIX-x86_64.iso.part.* QYNVIX-x86_64.iso`
+          - **Linux / macOS:** `cat QYNVIX-x86_64.iso.part.* > QYNVIX-x86_64.iso`
+          - Verify integrity with `QYNVIX-x86_64.iso.sha256`.
+          EOF
+          )
+
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber --repo "${GITHUB_REPOSITORY}"
+          else
+            gh release create "${TAG}" release-assets/* \
+              --title "QYNVIX OS ${TAG} (Flagship Universal Laptop Edition)" \
+              --notes "${NOTES}" \
+              --repo "${GITHUB_REPOSITORY}"
+          fi
