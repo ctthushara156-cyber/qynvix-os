@@ -79,56 +79,61 @@ if command -v getenforce >/dev/null 2>&1 && [ "$(getenforce 2>/dev/null || true)
   SELINUX_OPT=(--security-opt label=type:unconfined_t)
 fi
 
-mkdir -p .bib-repos
-if [ ! -s .bib-repos/qynvix-1.0.json ]; then
-  sudo podman run --rm --entrypoint /bin/sh "${BUILDER_IMAGE}" -c '
-    for p in /usr/share/bootc-image-builder/repositories/fedora-43.json /usr/share/osbuild-composer/repositories/fedora-43.json; do
-      if [ -f "$p" ]; then cat "$p"; exit 0; fi
-    done
-    exit 1
-  ' > .bib-repos/qynvix-1.0.json || cat > .bib-repos/qynvix-1.0.json <<'EOF'
-{
-  "x86_64": [
-    {
-      "name": "installer-base",
-      "metalink": "https://mirrors.fedoraproject.org/metalink?repo=fedora-43&arch=x86_64",
-      "check_gpg": false
-    },
-    {
-      "name": "installer-updates",
-      "metalink": "https://mirrors.fedoraproject.org/metalink?repo=updates-released-f43&arch=x86_64",
-      "check_gpg": false
-    }
-  ]
-}
-EOF
-fi
+if [ "${BIB_TYPE}" = "anaconda-iso" ]; then
+  echo "Building QYNVIX self-contained installer runtime container..."
+  sudo podman build \
+    --build-arg "BASE_IMAGE=${TARGET_IMAGE}" \
+    -t localhost/qynvix-installer:latest \
+    -f Containerfile.installer \
+    .
 
-sudo podman run \
-  --rm \
-  -it \
-  --privileged \
-  "${SELINUX_OPT[@]}" \
-  -v "$(pwd)/config/iso-config.toml:/config.toml:ro" \
-  -v "$(pwd)/.bib-repos/qynvix-1.0.json:/etc/osbuild-composer/repositories/qynvix-1.0.json:ro" \
-  -v "$(pwd)/.bib-repos/qynvix-1.0.json:/usr/share/osbuild-composer/repositories/qynvix-1.0.json:ro" \
-  -v "$(pwd)/.bib-repos/qynvix-1.0.json:/usr/share/bootc-image-builder/repositories/qynvix-1.0.json:ro" \
-  -v "$(pwd)/output:/output" \
-  -v /var/lib/containers/storage:/var/lib/containers/storage \
-  "${BUILDER_IMAGE}" \
-  --type "${BIB_TYPE}" \
-  --rootfs btrfs \
-  "${TARGET_IMAGE}"
+  sudo podman run \
+    --rm \
+    -it \
+    --privileged \
+    "${SELINUX_OPT[@]}" \
+    -v "$(pwd)/config/iso-config.toml:/config.toml:ro" \
+    -v "$(pwd)/output:/output" \
+    -v /var/lib/containers/storage:/var/lib/containers/storage \
+    --entrypoint /usr/bin/image-builder \
+    "${BUILDER_IMAGE}" \
+    build bootc-installer \
+    --blueprint /config.toml \
+    --bootc-ref localhost/qynvix-installer:latest \
+    --bootc-installer-payload-ref "${TARGET_IMAGE}" \
+    --bootc-default-fs btrfs \
+    --output-dir /output
+else
+  sudo podman run \
+    --rm \
+    -it \
+    --privileged \
+    "${SELINUX_OPT[@]}" \
+    -v "$(pwd)/config/iso-config.toml:/config.toml:ro" \
+    -v "$(pwd)/output:/output" \
+    -v /var/lib/containers/storage:/var/lib/containers/storage \
+    "${BUILDER_IMAGE}" \
+    --type "${BIB_TYPE}" \
+    --rootfs btrfs \
+    "${TARGET_IMAGE}"
+fi
 
 echo ""
 echo "=== [3/3] Finalizing & Checksumming Output ==="
-if [ "${BIB_TYPE}" = "anaconda-iso" ] && [ -f "output/bootiso/install.iso" ]; then
-  sudo mv -f "output/bootiso/install.iso" "output/bootiso/${ISO_FILENAME}"
-  sudo chown -R "$(id -u):$(id -g)" output/
-  (cd output/bootiso && sha256sum "${ISO_FILENAME}" > "${ISO_FILENAME}.sha256")
-  echo "SUCCESS: Bootable ISO ready at: output/bootiso/${ISO_FILENAME}"
-  echo "SHA256 : $(cat "output/bootiso/${ISO_FILENAME}.sha256")"
-  echo "Test safely in VM: ISO_PATH=output/bootiso/${ISO_FILENAME} ./lab/run-vm-uefi.sh iso"
+if [ "${BIB_TYPE}" = "anaconda-iso" ]; then
+  mkdir -p output/bootiso
+  ISO_FOUND="$(sudo find output -maxdepth 4 -name '*.iso' -type f | head -n 1)"
+  if [ -n "${ISO_FOUND}" ]; then
+    sudo mv -f "${ISO_FOUND}" "output/bootiso/${ISO_FILENAME}"
+    sudo chown -R "$(id -u):$(id -g)" output/
+    (cd output/bootiso && sha256sum "${ISO_FILENAME}" > "${ISO_FILENAME}.sha256")
+    echo "SUCCESS: Bootable ISO ready at: output/bootiso/${ISO_FILENAME}"
+    echo "SHA256 : $(cat "output/bootiso/${ISO_FILENAME}.sha256")"
+    echo "Test safely in VM: ISO_PATH=output/bootiso/${ISO_FILENAME} ./lab/run-vm-uefi.sh iso"
+  else
+    echo "ERROR: No .iso file found under ./output/"
+    exit 1
+  fi
 elif [ "${BIB_TYPE}" = "qcow2" ] && [ -f "output/qcow2/disk.qcow2" ]; then
   sudo chown -R "$(id -u):$(id -g)" output/
   echo "SUCCESS: Bootable QCOW2 ready at: output/qcow2/disk.qcow2"

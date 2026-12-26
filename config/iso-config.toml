@@ -1,10 +1,13 @@
 # ==============================================================================
-# QYNVIX OS — bootc-image-builder Installer ISO Configuration
+# QYNVIX OS — Bootable Installer ISO Blueprint Configuration
 # ==============================================================================
 # SAFETY FIRST: Interactive graphical installer is preserved so no physical disk
 # is ever wiped automatically without explicit user confirmation & LUKS2 setup.
 # ==============================================================================
 
+name = "qynvix-installer"
+description = "QYNVIX OS Flagship Laptop Installer ISO"
+version = "1.0.0"
+
 [customizations.kernel]
-# Clean laptop boot; users can still select Safe Graphics / remove 'quiet' in GRUB
 append = "quiet splash"

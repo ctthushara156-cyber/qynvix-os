@@ -1,0 +1,31 @@
+# ==============================================================================
+# QYNVIX OS — Self-Contained Graphical Installer Runtime Container
+# ==============================================================================
+# Used ONLY at ISO build time as --bootc-ref for `image-builder build bootc-installer`.
+# Boots the graphical installer environment on target laptops and deploys the
+# pure, signed QYNVIX OS payload (--bootc-installer-payload-ref) offline.
+# ==============================================================================
+
+ARG BASE_IMAGE=localhost/qynvix:latest
+FROM ${BASE_IMAGE}
+
+RUN set -eux; \
+    REL="$(rpm -E %fedora)"; \
+    dnf install -y --releasever="${REL}" --skip-unavailable \
+      anaconda \
+      anaconda-core \
+      anaconda-dracut \
+      anaconda-install-img-deps \
+      anaconda-webui \
+      anaconda-webui-opener-firefox \
+      lorax-templates-generic \
+      dracut-live \
+      squashfs-tools \
+      grub2-efi-x64 \
+      grub2-efi-x64-cdboot \
+      grub2-pc \
+      grub2-pc-modules \
+      shim-x64 \
+      xorriso; \
+    dnf clean all; \
+    rm -rf /var/cache/dnf/*

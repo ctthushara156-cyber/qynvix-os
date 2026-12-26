@@ -105,42 +105,35 @@ jobs:
 
       - name: Build Bootable QYNVIX ISO (${{ matrix.edition }})
         run: |
-          mkdir -p output .bib-repos
-          # Extract official GPG-verified installer repo map from builder container if present, else use metalink fallback
-          sudo podman run --rm --entrypoint /bin/sh quay.io/centos-bootc/bootc-image-builder:latest -c '
-            for p in /usr/share/bootc-image-builder/repositories/fedora-43.json /usr/share/osbuild-composer/repositories/fedora-43.json; do
-              if [ -f "$p" ]; then cat "$p"; exit 0; fi
-            done
-            exit 1
-          ' > .bib-repos/qynvix-1.0.json || cat > .bib-repos/qynvix-1.0.json <<'EOF'
-          {
-            "x86_64": [
-              {
-                "name": "installer-base",
-                "metalink": "https://mirrors.fedoraproject.org/metalink?repo=fedora-43&arch=x86_64",
-                "check_gpg": false
-              },
-              {
-                "name": "installer-updates",
-                "metalink": "https://mirrors.fedoraproject.org/metalink?repo=updates-released-f43&arch=x86_64",
-                "check_gpg": false
-              }
-            ]
-          }
-          EOF
+          mkdir -p output/bootiso
+          echo "Building QYNVIX self-contained installer runtime container..."
+          sudo podman build \
+            --build-arg "BASE_IMAGE=${TARGET_IMG}" \
+            -t localhost/qynvix-installer:latest \
+            -f Containerfile.installer \
+            .
 
+          echo "Generating bootable offline QYNVIX ISO via image-builder (bootc-installer)..."
           sudo podman run --rm --privileged \
             -v "$(pwd)/config/iso-config.toml:/config.toml:ro" \
-            -v "$(pwd)/.bib-repos/qynvix-1.0.json:/etc/osbuild-composer/repositories/qynvix-1.0.json:ro" \
-            -v "$(pwd)/.bib-repos/qynvix-1.0.json:/usr/share/osbuild-composer/repositories/qynvix-1.0.json:ro" \
-            -v "$(pwd)/.bib-repos/qynvix-1.0.json:/usr/share/bootc-image-builder/repositories/qynvix-1.0.json:ro" \
             -v "$(pwd)/output:/output" \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
+            --entrypoint /usr/bin/image-builder \
             quay.io/centos-bootc/bootc-image-builder:latest \
-            --type anaconda-iso \
-            --rootfs btrfs \
-            "${TARGET_IMG}"
-          sudo mv output/bootiso/install.iso "output/bootiso/${ISO_NAME}"
+            build bootc-installer \
+            --blueprint /config.toml \
+            --bootc-ref localhost/qynvix-installer:latest \
+            --bootc-installer-payload-ref "${TARGET_IMG}" \
+            --bootc-default-fs btrfs \
+            --output-dir /output
+
+          ISO_FOUND="$(sudo find output -maxdepth 4 -name '*.iso' -type f | head -n 1)"
+          if [ -z "${ISO_FOUND}" ]; then
+            echo "ERROR: No .iso file generated under output/"
+            sudo find output -maxdepth 4
+            exit 1
+          fi
+          sudo mv -f "${ISO_FOUND}" "output/bootiso/${ISO_NAME}"
           sudo chown -R "$(id -u):$(id -g)" output/
           (cd output/bootiso && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")
           ls -lh output/bootiso/
