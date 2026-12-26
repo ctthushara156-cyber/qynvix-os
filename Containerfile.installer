@@ -19,11 +19,20 @@ RUN set -eux; \
       anaconda-webui \
       anaconda-webui-opener-firefox \
       lorax-templates-generic \
+      biosdevname \
+      prefixdevname \
+      dracut-config-generic \
+      dracut-network \
       dracut-live \
+      dracut-fips \
+      dracut-squash \
       squashfs-tools \
+      isomd5sum \
       dosfstools \
       mtools \
       efibootmgr \
+      syslinux \
+      syslinux-nonlinux \
       grub2-common \
       grub2-tools \
       grub2-tools-extra \
@@ -32,7 +41,9 @@ RUN set -eux; \
       grub2-pc \
       grub2-pc-modules \
       shim-x64 \
-      xorriso; \
+      xorriso \
+      zstd \
+      xz; \
     # Populate /boot/efi/EFI/fedora & /boot/grub2 (empty mountpoints in bootc base)
     # so osbuild's org.osbuild.grub2.iso stage finds shimx64.efi & gcdx64.efi,
     # and ensure /mnt & /etc/depmod.d are real directories for lorax runtime-postinstall.tmpl
