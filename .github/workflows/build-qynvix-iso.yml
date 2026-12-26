@@ -137,6 +137,7 @@ jobs:
             sudo find output -maxdepth 4
             exit 1
           fi
+          sudo mkdir -p output/bootiso
           sudo mv -f "${ISO_FOUND}" "output/bootiso/${ISO_NAME}"
           sudo chown -R "$(id -u):$(id -g)" output/
           (cd output/bootiso && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")

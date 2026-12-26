@@ -123,7 +123,7 @@ fi
 echo ""
 echo "=== [3/3] Finalizing & Checksumming Output ==="
 if [ "${BIB_TYPE}" = "anaconda-iso" ]; then
-  mkdir -p output/bootiso
+  sudo mkdir -p output/bootiso
   ISO_FOUND="$(sudo find output -maxdepth 4 -name '*.iso' -type f | head -n 1)"
   if [ -n "${ISO_FOUND}" ]; then
     sudo mv -f "${ISO_FOUND}" "output/bootiso/${ISO_FILENAME}"
