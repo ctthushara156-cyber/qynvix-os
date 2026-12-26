@@ -34,8 +34,10 @@ RUN set -eux; \
       shim-x64 \
       xorriso; \
     # Populate /boot/efi/EFI/fedora & /boot/grub2 (empty mountpoints in bootc base)
-    # so osbuild's org.osbuild.grub2.iso stage finds shimx64.efi & gcdx64.efi
-    mkdir -p /boot/efi/EFI/fedora /boot/grub2; \
+    # so osbuild's org.osbuild.grub2.iso stage finds shimx64.efi & gcdx64.efi,
+    # and ensure /mnt & /etc/depmod.d are real directories for lorax runtime-postinstall.tmpl
+    rm -rf /mnt; \
+    mkdir -p /mnt /var/mnt /var/roothome /var/media /var/opt /var/srv /run/install /etc/depmod.d /boot/efi/EFI/fedora /boot/grub2; \
     if [ -d /usr/lib/ostree-boot/efi/EFI/fedora ]; then \
       cp -a /usr/lib/ostree-boot/efi/EFI/fedora/. /boot/efi/EFI/fedora/; \
     fi; \
