@@ -1,9 +1,9 @@
 # ==============================================================================
-# QYNVIX OS — Self-Contained Graphical Installer Runtime Container
+# QYNVIX OS — Self-Contained Bootable Installer Runtime Container
 # ==============================================================================
 # Used ONLY at ISO build time as --bootc-ref for `image-builder build bootc-installer`.
-# Boots the graphical installer environment on target laptops and deploys the
-# pure, signed QYNVIX OS payload (--bootc-installer-payload-ref) offline.
+# Boots the installer environment on target laptops and deploys the pure, signed
+# QYNVIX OS payload (--bootc-installer-payload-ref) offline.
 # ==============================================================================
 
 ARG BASE_IMAGE=localhost/qynvix:latest
@@ -21,11 +21,29 @@ RUN set -eux; \
       lorax-templates-generic \
       dracut-live \
       squashfs-tools \
+      dosfstools \
+      mtools \
+      efibootmgr \
+      grub2-common \
+      grub2-tools \
+      grub2-tools-extra \
       grub2-efi-x64 \
       grub2-efi-x64-cdboot \
       grub2-pc \
       grub2-pc-modules \
       shim-x64 \
       xorriso; \
+    # Populate /boot/efi/EFI/fedora & /boot/grub2 (empty mountpoints in bootc base)
+    # so osbuild's org.osbuild.grub2.iso stage finds shimx64.efi & gcdx64.efi
+    mkdir -p /boot/efi/EFI/fedora /boot/grub2; \
+    if [ -d /usr/lib/ostree-boot/efi/EFI/fedora ]; then \
+      cp -a /usr/lib/ostree-boot/efi/EFI/fedora/. /boot/efi/EFI/fedora/; \
+    fi; \
+    dnf reinstall -y --releasever="${REL}" \
+      shim-x64 \
+      grub2-common \
+      grub2-efi-x64 \
+      grub2-efi-x64-cdboot; \
+    ls -la /boot/efi/EFI/fedora/shimx64.efi /boot/efi/EFI/fedora/gcdx64.efi; \
     dnf clean all; \
     rm -rf /var/cache/dnf/*
