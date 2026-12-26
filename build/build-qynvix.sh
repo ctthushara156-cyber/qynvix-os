@@ -91,7 +91,9 @@ if [ "${BIB_TYPE}" = "anaconda-iso" ]; then
     --rm \
     -it \
     --privileged \
-    "${SELINUX_OPT[@]}" \
+    --security-opt label=disable \
+    --security-opt apparmor=unconfined \
+    --security-opt seccomp=unconfined \
     -v "$(pwd)/config/iso-config.toml:/config.toml:ro" \
     -v "$(pwd)/output:/output" \
     -v /var/lib/containers/storage:/var/lib/containers/storage \
