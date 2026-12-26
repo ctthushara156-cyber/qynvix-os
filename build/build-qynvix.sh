@@ -79,12 +79,40 @@ if command -v getenforce >/dev/null 2>&1 && [ "$(getenforce 2>/dev/null || true)
   SELINUX_OPT=(--security-opt label=type:unconfined_t)
 fi
 
+mkdir -p .bib-repos
+if [ ! -s .bib-repos/qynvix-1.0.json ]; then
+  sudo podman run --rm --entrypoint /bin/sh "${BUILDER_IMAGE}" -c '
+    for p in /usr/share/bootc-image-builder/repositories/fedora-43.json /usr/share/osbuild-composer/repositories/fedora-43.json; do
+      if [ -f "$p" ]; then cat "$p"; exit 0; fi
+    done
+    exit 1
+  ' > .bib-repos/qynvix-1.0.json || cat > .bib-repos/qynvix-1.0.json <<'EOF'
+{
+  "x86_64": [
+    {
+      "name": "installer-base",
+      "metalink": "https://mirrors.fedoraproject.org/metalink?repo=fedora-43&arch=x86_64",
+      "check_gpg": false
+    },
+    {
+      "name": "installer-updates",
+      "metalink": "https://mirrors.fedoraproject.org/metalink?repo=updates-released-f43&arch=x86_64",
+      "check_gpg": false
+    }
+  ]
+}
+EOF
+fi
+
 sudo podman run \
   --rm \
   -it \
   --privileged \
   "${SELINUX_OPT[@]}" \
   -v "$(pwd)/config/iso-config.toml:/config.toml:ro" \
+  -v "$(pwd)/.bib-repos/qynvix-1.0.json:/etc/osbuild-composer/repositories/qynvix-1.0.json:ro" \
+  -v "$(pwd)/.bib-repos/qynvix-1.0.json:/usr/share/osbuild-composer/repositories/qynvix-1.0.json:ro" \
+  -v "$(pwd)/.bib-repos/qynvix-1.0.json:/usr/share/bootc-image-builder/repositories/qynvix-1.0.json:ro" \
   -v "$(pwd)/output:/output" \
   -v /var/lib/containers/storage:/var/lib/containers/storage \
   "${BUILDER_IMAGE}" \

@@ -2,6 +2,7 @@
 output/
 vm-disks/
 .cache/
+.bib-repos/
 *.iso
 *.iso.sha256
 *.qcow2
