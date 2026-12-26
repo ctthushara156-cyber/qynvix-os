@@ -1,0 +1,12 @@
+# QYNVIX OS build outputs & isolated VM test disks
+output/
+vm-disks/
+.cache/
+*.iso
+*.iso.sha256
+*.qcow2
+*.raw
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

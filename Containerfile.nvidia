@@ -1,0 +1,71 @@
+# ==============================================================================
+# QYNVIX OS — NVIDIA Flagship Laptop Edition (Atomic Layer on top of QYNVIX Base)
+# ==============================================================================
+# Built directly on top of the QYNVIX base image:
+#   - Compiles NVIDIA Open Kernel Modules (Turing RTX 20+ & newer) at build time
+#   - Enables Wayland KMS + NVIDIA VA-API (NVDEC) hardware video decode
+#   - Enables Optimus RTD3 Dynamic Power Management (~0W dGPU idle on battery)
+#   - Enables NVIDIA suspend/hibernate/resume VRAM preservation services
+# ==============================================================================
+
+ARG BASE_IMAGE=localhost/qynvix:latest
+FROM ${BASE_IMAGE}
+
+LABEL containers.bootc=1 \
+      ostree.bootable=1 \
+      org.opencontainers.image.title="QYNVIX OS (NVIDIA Edition)" \
+      org.opencontainers.image.description="Flagship universal laptop OS with pre-built NVIDIA drivers, Optimus RTD3 battery power-off, and hardened atomic updates." \
+      org.opencontainers.image.vendor="QYNVIX Project"
+
+# 1. Configure NVIDIA Open Kernel Module macro BEFORE installing akmod-nvidia,
+#    then install userspace drivers, CUDA/Vulkan, VA-API bridge, and compile kmod
+RUN set -eux; \
+    KVER="$(basename /usr/lib/modules/* | head -n 1)"; \
+    REL="$(rpm -E %fedora)"; \
+    mkdir -p /etc/rpm; \
+    printf '%%_with_kmod_nvidia_open 1\n' > /etc/rpm/macros.nvidia-kmod; \
+    dnf install -y --releasever="${REL}" --setopt=install_weak_deps=False --skip-unavailable \
+      "kernel-devel-${KVER}" \
+      akmod-nvidia \
+      xorg-x11-drv-nvidia-cuda \
+      xorg-x11-drv-nvidia-power \
+      nvidia-vaapi-driver \
+      libva-utils \
+      vulkan-loader; \
+    akmods --force --kernels "${KVER}"; \
+    depmod -a "${KVER}"; \
+    modinfo -k "${KVER}" nvidia >/dev/null; \
+    dnf clean all; \
+    rm -rf /var/cache/dnf/*
+
+# 2. Copy QYNVIX NVIDIA laptop RTD3 battery, udev PM, and dracut early-KMS configs
+COPY rootfs-nvidia/ /
+
+# 3. Enable NVIDIA suspend/hibernate/resume & Dynamic Boost power daemon
+RUN set -eux; \
+    systemctl enable \
+      nvidia-suspend.service \
+      nvidia-hibernate.service \
+      nvidia-resume.service \
+      nvidia-powerd.service || true
+
+# 4. Update QYNVIX variant identity (100% pure QYNVIX branding)
+RUN set -eux; \
+    sed -i \
+      -e 's/^PRETTY_NAME=.*/PRETTY_NAME="QYNVIX OS 1.0 (NVIDIA)"/' \
+      -e 's/^VARIANT=.*/VARIANT="Flagship Laptop Edition (NVIDIA)"/' \
+      -e 's/^VARIANT_ID=.*/VARIANT_ID=laptop-nvidia/' \
+      /usr/lib/os-release; \
+    printf 'QYNVIX OS 1.0 (Aurora NVIDIA)\n' > /usr/lib/system-release
+
+# 5. Rebuild universal (--no-hostonly) initramfs with NVIDIA early KMS + QYNVIX Plymouth splash
+RUN set -eux; \
+    for moddir in /usr/lib/modules/*; do \
+      [ -d "${moddir}" ] || continue; \
+      kver="$(basename "${moddir}")"; \
+      echo "Rebuilding QYNVIX NVIDIA initramfs for kernel ${kver}..."; \
+      DRACUT_NO_XATTR=1 dracut --no-hostonly --force --add plymouth "${moddir}/initramfs.img" "${kver}"; \
+    done
+
+# 6. Validate bootc container lint rules
+RUN if command -v bootc >/dev/null 2>&1; then bootc container lint; fi
