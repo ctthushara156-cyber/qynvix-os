@@ -112,7 +112,7 @@ jobs:
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             quay.io/centos-bootc/bootc-image-builder:latest \
             --type anaconda-iso \
-            --local \
+            --rootfs btrfs \
             "${TARGET_IMG}"
           sudo mv output/bootiso/install.iso "output/bootiso/${ISO_NAME}"
           sudo chown -R "$(id -u):$(id -g)" output/

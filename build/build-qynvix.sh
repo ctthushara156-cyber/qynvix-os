@@ -89,7 +89,7 @@ sudo podman run \
   -v /var/lib/containers/storage:/var/lib/containers/storage \
   "${BUILDER_IMAGE}" \
   --type "${BIB_TYPE}" \
-  --local \
+  --rootfs btrfs \
   "${TARGET_IMAGE}"
 
 echo ""
