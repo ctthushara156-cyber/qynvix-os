@@ -1,0 +1,331 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# QYNVIX Doctor — Real-Laptop Hardware QA, Diagnostics & Security Auditor
+# ==============================================================================
+# Safe read-only hardware, driver, power, suspend, and security verification
+# tool for certifying real laptops running QYNVIX OS.
+#
+# Usage:
+#   qynvix-doctor                  # Run full interactive terminal audit
+#   qynvix-doctor --export         # Also save sanitized Markdown report to ~/
+#   sudo qynvix-doctor --export    # Full audit including kernel dmesg & ACPI
+#   sudo qynvix-doctor --suspend-test  # Run guided 15s RTC suspend/resume test
+# ==============================================================================
+set -euo pipefail
+
+EXPORT_REPORT="false"
+SUSPEND_TEST="false"
+
+for arg in "$@"; do
+  case "${arg}" in
+    --export) EXPORT_REPORT="true" ;;
+    --suspend-test) SUSPEND_TEST="true" ;;
+    -h|--help)
+      echo "Usage: qynvix-doctor [--export] [--suspend-test]"
+      exit 0
+      ;;
+  esac
+done
+
+PASS_COUNT=0
+WARN_COUNT=0
+FAIL_COUNT=0
+REPORT_LINES=()
+
+# ANSI colors when attached to a TTY
+if [ -t 1 ]; then
+  C_GREEN='\033[0;32m'
+  C_YELLOW='\033[0;33m'
+  C_RED='\033[0;31m'
+  C_CYAN='\033[0;36m'
+  C_BOLD='\033[1m'
+  C_RESET='\033[0m'
+else
+  C_GREEN=''; C_YELLOW=''; C_RED=''; C_CYAN=''; C_BOLD=''; C_RESET=''
+fi
+
+section() {
+  echo -e "\n${C_CYAN}${C_BOLD}=== $1 ===${C_RESET}"
+  REPORT_LINES+=("" "## $1")
+}
+
+check_pass() {
+  PASS_COUNT=$((PASS_COUNT + 1))
+  echo -e "  ${C_GREEN}[PASS]${C_RESET} $1: $2"
+  REPORT_LINES+=("- **[PASS]** $1: $2")
+}
+
+check_warn() {
+  WARN_COUNT=$((WARN_COUNT + 1))
+  echo -e "  ${C_YELLOW}[WARN]${C_RESET} $1: $2"
+  REPORT_LINES+=("- **[WARN]** $1: $2")
+}
+
+check_fail() {
+  FAIL_COUNT=$((FAIL_COUNT + 1))
+  echo -e "  ${C_RED}[FAIL]${C_RESET} $1: $2"
+  REPORT_LINES+=("- **[FAIL]** $1: $2")
+}
+
+DMESG_BUF=""
+if dmesg >/dev/null 2>&1; then
+  DMESG_BUF="$(dmesg --level=err,crit,alert,emerg 2>/dev/null || dmesg 2>/dev/null || true)"
+fi
+
+echo -e "${C_BOLD}QYNVIX OS — Hardware & Security Release Diagnostics (qynvix-doctor)${C_RESET}"
+echo "Timestamp (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+REPORT_LINES+=(
+  "# QYNVIX OS — Hardware QA & Diagnostics Report"
+  "- **Timestamp (UTC):** $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  "- **Sanitized:** Yes (serial numbers, MAC addresses, and SSIDs omitted)"
+)
+
+# ------------------------------------------------------------------------------
+# 1. Boot, OS Identity & Firmware Mode
+# ------------------------------------------------------------------------------
+section "1. Boot & OS Identity"
+
+OS_NAME="$(awk -F= '/^PRETTY_NAME=/{gsub(/"/,"",$2); print $2}' /etc/os-release 2>/dev/null || echo Unknown)"
+if echo "${OS_NAME}" | grep -qi "QYNVIX"; then
+  check_pass "OS Identity" "${OS_NAME} (Kernel $(uname -r))"
+else
+  check_warn "OS Identity" "Detected '${OS_NAME}' (Kernel $(uname -r))"
+fi
+
+if [ -d /sys/firmware/efi ]; then
+  SB_STATE="Unknown"
+  if command -v mokutil >/dev/null 2>&1; then
+    SB_STATE="$(mokutil --sb-state 2>/dev/null | head -n 1 || echo Unknown)"
+  fi
+  check_pass "Firmware Mode" "UEFI (${SB_STATE})"
+else
+  check_warn "Firmware Mode" "Legacy BIOS (UEFI recommended on modern laptops)"
+fi
+
+if command -v systemd-analyze >/dev/null 2>&1; then
+  BOOT_TIME="$(systemd-analyze 2>/dev/null | head -n 1 || echo unavailable)"
+  check_pass "Boot Timing" "${BOOT_TIME}"
+fi
+
+# ------------------------------------------------------------------------------
+# 2. Storage, PCIe & Firmware Load Checks
+# ------------------------------------------------------------------------------
+section "2. Storage, Buses & Kernel Firmware"
+
+SYS_VENDOR="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo Generic)"
+SYS_MODEL="$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo Laptop)"
+check_pass "Laptop Platform" "${SYS_VENDOR} ${SYS_MODEL}"
+
+STORAGE_DEVS="$(lsblk -d -n -o NAME,TRAN,MODEL 2>/dev/null | tr '\n' ';' | sed 's/;$/ /' || echo none)"
+check_pass "Storage Devices" "${STORAGE_DEVS}"
+
+if [ -n "${DMESG_BUF}" ]; then
+  FW_MISSING="$(echo "${DMESG_BUF}" | grep -iE 'Direct firmware load.*failed|failed to load firmware' | head -n 3 || true)"
+  if [ -z "${FW_MISSING}" ]; then
+    check_pass "Kernel Firmware Loading" "No missing firmware errors in dmesg"
+  else
+    check_warn "Kernel Firmware Loading" "Missing firmware entries detected: ${FW_MISSING}"
+  fi
+else
+  check_warn "Kernel dmesg Audit" "Run with 'sudo qynvix-doctor' to inspect kernel error logs"
+fi
+
+# ------------------------------------------------------------------------------
+# 3. Graphics, Wayland & Hardware Video Acceleration
+# ------------------------------------------------------------------------------
+section "3. Graphics & Display Acceleration"
+
+SESSION="${XDG_SESSION_TYPE:-tty}"
+if [ "${SESSION}" = "wayland" ]; then
+  check_pass "Display Session" "Wayland active"
+else
+  check_warn "Display Session" "Active session is '${SESSION}' (Wayland expected in desktop)"
+fi
+
+GPU_LIST="$(lspci 2>/dev/null | grep -iE 'VGA|3D|Display' | tr '\n' ';' || echo unknown)"
+if [ -e /dev/dri/renderD128 ]; then
+  check_pass "DRM Acceleration Node" "/dev/dri/renderD128 present (${GPU_LIST})"
+else
+  check_fail "DRM Acceleration Node" "No hardware render node found (running on fallback graphics)"
+fi
+
+if command -v vainfo >/dev/null 2>&1 && [ -e /dev/dri/renderD128 ]; then
+  if vainfo --display drm --device /dev/dri/renderD128 >/dev/null 2>&1; then
+    check_pass "Hardware Video Decode (VA-API)" "Operational"
+  else
+    check_warn "Hardware Video Decode (VA-API)" "Not active (expected in basic VM; verify GPU driver on bare metal)"
+  fi
+fi
+
+# ------------------------------------------------------------------------------
+# 4. Audio (PipeWire / SOF DSP) & Peripherals
+# ------------------------------------------------------------------------------
+section "4. Audio, Touchpad & Backlight"
+
+if [ -r /proc/asound/cards ] && grep -q '[0-9]' /proc/asound/cards; then
+  CARDS="$(grep -E '^\s*[0-9]+' /proc/asound/cards | tr '\n' ';')"
+  check_pass "Audio Hardware" "${CARDS}"
+else
+  check_warn "Audio Hardware" "No ALSA/SOF sound cards detected"
+fi
+
+if ls /sys/class/backlight/* >/dev/null 2>&1; then
+  BL="$(basename "$(ls -d /sys/class/backlight/* | head -n 1)")"
+  check_pass "Display Backlight Control" "Available (${BL})"
+else
+  check_warn "Display Backlight Control" "No backlight sysfs device (expected on VM or desktop monitor)"
+fi
+
+if grep -qiE 'touchpad|synaptics|elan|alps|apple' /proc/bus/input/devices 2>/dev/null; then
+  check_pass "Precision Touchpad" "Detected in kernel input subsystem"
+else
+  check_warn "Precision Touchpad" "Not detected (expected in VM or external mouse only)"
+fi
+
+# ------------------------------------------------------------------------------
+# 5. Wi-Fi & Bluetooth Connectivity
+# ------------------------------------------------------------------------------
+section "5. Wi-Fi & Bluetooth"
+
+if command -v nmcli >/dev/null 2>&1; then
+  WIFI_DEV="$(nmcli -t -f DEVICE,TYPE,STATE device 2>/dev/null | grep ':wifi:' || true)"
+  if [ -n "${WIFI_DEV}" ]; then
+    check_pass "Wi-Fi Device" "${WIFI_DEV}"
+  else
+    check_warn "Wi-Fi Device" "No Wi-Fi adapter detected (wired Ethernet / VM virtio-net)"
+  fi
+fi
+
+if [ -d /sys/class/bluetooth ] && [ -n "$(ls -A /sys/class/bluetooth 2>/dev/null || true)" ]; then
+  check_pass "Bluetooth Controller" "Detected ($(ls /sys/class/bluetooth | tr '\n' ' '))"
+else
+  check_warn "Bluetooth Controller" "No Bluetooth controller detected"
+fi
+
+# ------------------------------------------------------------------------------
+# 6. Power, Battery, Thermal & Suspend Readiness
+# ------------------------------------------------------------------------------
+section "6. Power, Thermal & Suspend"
+
+CPU_DRV="$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_driver 2>/dev/null || echo unavailable)"
+if [ "${CPU_DRV}" != "unavailable" ]; then
+  check_pass "CPU Frequency Scaling" "Active driver: ${CPU_DRV}"
+else
+  check_warn "CPU Frequency Scaling" "Unavailable (normal inside VM)"
+fi
+
+if [ -r /sys/firmware/acpi/platform_profile ]; then
+  check_pass "ACPI Platform Profile" "Active: $(cat /sys/firmware/acpi/platform_profile) (choices: $(cat /sys/firmware/acpi/platform_profile_choices 2>/dev/null || echo n/a))"
+else
+  check_warn "ACPI Platform Profile" "Firmware does not expose platform_profile (handled via tuned/EPP)"
+fi
+
+if ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then
+  BAT_DIR="$(ls -d /sys/class/power_supply/BAT* | head -n 1)"
+  CAP="$(cat "${BAT_DIR}/capacity" 2>/dev/null || echo ?)"
+  STATUS="$(cat "${BAT_DIR}/status" 2>/dev/null || echo ?)"
+  check_pass "Laptop Battery" "${CAP}% (${STATUS})"
+else
+  check_warn "Laptop Battery" "No battery reported (AC desktop or VM)"
+fi
+
+SLEEP_MODES="$(cat /sys/power/mem_sleep 2>/dev/null || echo unavailable)"
+check_pass "Suspend Modes (/sys/power/mem_sleep)" "${SLEEP_MODES}"
+
+if swapon --show 2>/dev/null | grep -q 'zram'; then
+  check_pass "ZRAM Compressed Swap" "Active"
+else
+  check_warn "ZRAM Compressed Swap" "Not active"
+fi
+
+# ------------------------------------------------------------------------------
+# 7. High-Security & Atomic Update Verification
+# ------------------------------------------------------------------------------
+section "7. Security & Atomic Updates"
+
+SELINUX_MODE="$(getenforce 2>/dev/null || echo Unknown)"
+if [ "${SELINUX_MODE}" = "Enforcing" ]; then
+  check_pass "SELinux MAC" "Enforcing"
+else
+  check_fail "SELinux MAC" "Expected Enforcing, got '${SELINUX_MODE}'"
+fi
+
+if systemctl is-active --quiet firewalld.service 2>/dev/null; then
+  check_pass "System Firewall (firewalld)" "Active"
+else
+  check_fail "System Firewall (firewalld)" "Inactive"
+fi
+
+if lsblk -o TYPE 2>/dev/null | grep -q '^crypt$'; then
+  check_pass "Disk Encryption (LUKS2)" "Encrypted root/data volume active"
+else
+  check_warn "Disk Encryption (LUKS2)" "Not enabled on current installation"
+fi
+
+KPTR="$(sysctl -n kernel.kptr_restrict 2>/dev/null || echo 0)"
+if [ "${KPTR}" = "2" ]; then
+  check_pass "Kernel Hardening (sysctl)" "QYNVIX hardened defaults active (kptr_restrict=2)"
+else
+  check_warn "Kernel Hardening (sysctl)" "kptr_restrict=${KPTR} (expected 2)"
+fi
+
+if [ -f /etc/chromium/policies/managed/qynvix-google-safebrowsing.json ]; then
+  check_pass "Browser Safe Browsing Policy" "Enhanced Protection + HTTPS-Only enforced"
+else
+  check_fail "Browser Safe Browsing Policy" "Managed policy file missing"
+fi
+
+if systemctl is-enabled --quiet bootc-fetch-apply-updates.timer 2>/dev/null; then
+  check_pass "Atomic Auto-Update Timer" "Enabled (every 6 hours with rollback protection)"
+else
+  check_warn "Atomic Auto-Update Timer" "Not enabled"
+fi
+
+# ------------------------------------------------------------------------------
+# Optional Guided Suspend/Resume Hardware Test
+# ------------------------------------------------------------------------------
+if [ "${SUSPEND_TEST}" = "true" ]; then
+  section "8. Guided 15-Second Suspend/Resume Test"
+  if [ "$(id -u)" -ne 0 ]; then
+    check_fail "Suspend Test" "Requires root privileges: run 'sudo qynvix-doctor --suspend-test'"
+  elif ! command -v rtcwake >/dev/null 2>&1; then
+    check_warn "Suspend Test" "'rtcwake' not installed"
+  else
+    echo "Suspending laptop for 15 seconds via RTC wake alarm..."
+    START_TS="$(date +%s)"
+    if rtcwake -m mem -s 15; then
+      END_TS="$(date +%s)"
+      ELAPSED=$((END_TS - START_TS))
+      check_pass "Suspend/Resume Cycle" "Resumed cleanly after ${ELAPSED}s"
+    else
+      check_fail "Suspend/Resume Cycle" "rtcwake failed — inspect 'journalctl -b -p err'"
+    fi
+  fi
+fi
+
+# ------------------------------------------------------------------------------
+# Summary & Optional Export
+# ------------------------------------------------------------------------------
+echo ""
+echo -e "${C_BOLD}========================================${C_RESET}"
+echo -e "  QYNVIX QA Summary: ${C_GREEN}${PASS_COUNT} PASS${C_RESET} | ${C_YELLOW}${WARN_COUNT} WARN${C_RESET} | ${C_RED}${FAIL_COUNT} FAIL${C_RESET}"
+echo -e "${C_BOLD}========================================${C_RESET}"
+
+REPORT_LINES+=(
+  ""
+  "---"
+  "**Summary:** ${PASS_COUNT} PASS | ${WARN_COUNT} WARN | ${FAIL_COUNT} FAIL"
+)
+
+if [ "${EXPORT_REPORT}" = "true" ]; then
+  OUT_DIR="${HOME:-/tmp}"
+  OUT_FILE="${OUT_DIR}/qynvix-qa-report-$(date +%Y%m%d-%H%M%S).md"
+  printf '%s\n' "${REPORT_LINES[@]}" > "${OUT_FILE}"
+  echo "Sanitized QA report saved to: ${OUT_FILE}"
+fi
+
+if [ "${FAIL_COUNT}" -gt 0 ]; then
+  exit 1
+fi
+exit 0

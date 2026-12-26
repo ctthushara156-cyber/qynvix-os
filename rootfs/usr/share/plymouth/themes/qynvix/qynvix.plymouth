@@ -1,0 +1,54 @@
+[Plymouth Theme]
+Name=QYNVIX
+Description=QYNVIX OS Flagship Minimalist Boot Splash (Flicker-Free, HiDPI, LUKS2 Ready)
+ModuleName=two-step
+
+[two-step]
+Font=Cantarell 12
+TitleFont=Cantarell Light 28
+ImageDir=/usr/share/plymouth/themes/qynvix
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.382
+TitleHorizontalAlignment=.5
+TitleVerticalAlignment=.382
+HorizontalAlignment=.5
+VerticalAlignment=.70
+WatermarkHorizontalAlignment=.5
+WatermarkVerticalAlignment=.90
+Transition=none
+TransitionDuration=0.0
+BackgroundStartColor=0x070b14
+BackgroundEndColor=0x0b1222
+ProgressBarBackgroundColor=0x1e293b
+ProgressBarForegroundColor=0x00e5ff
+MessageBelowAnimation=true
+
+[boot-up]
+UseEndAnimation=false
+
+[shutdown]
+UseEndAnimation=false
+
+[reboot]
+UseEndAnimation=false
+
+[updates]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Installing QYNVIX Atomic Security Update...
+SubTitle=Do not turn off your laptop
+
+[system-upgrade]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Upgrading QYNVIX OS...
+SubTitle=Do not turn off your laptop
+
+[firmware-upgrade]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Updating Laptop Firmware (LVFS)...
+SubTitle=Keep power connected — do not turn off your laptop

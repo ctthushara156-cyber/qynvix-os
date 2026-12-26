@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>QYNVIX Aurora</name>
+    <filename>/usr/share/backgrounds/qynvix/qynvix-light.png</filename>
+    <filename-dark>/usr/share/backgrounds/qynvix/qynvix-dark.png</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#070b14</pcolor>
+    <scolor>#0f172a</scolor>
+  </wallpaper>
+</wallpapers>

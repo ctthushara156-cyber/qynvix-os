@@ -1,0 +1,12 @@
+[Unit]
+Description=QYNVIX Automatic Laptop Hardware & Driver Detection Engine
+After=systemd-udev-settle.service local-fs.target
+Wants=tuned.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/qynvix/qynvix-hw-detect.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

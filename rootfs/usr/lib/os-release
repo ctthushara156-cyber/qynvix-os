@@ -1,0 +1,12 @@
+NAME="QYNVIX"
+VERSION="1.0 (Aurora)"
+ID=qynvix
+VERSION_ID=1.0
+PRETTY_NAME="QYNVIX OS 1.0"
+VARIANT="Flagship Laptop Edition"
+VARIANT_ID=laptop
+ANSI_COLOR="0;36"
+LOGO=org.qynvix.Welcome
+CPE_NAME="cpe:/o:qynvix:qynvix:1.0"
+DEFAULT_HOSTNAME="qynvix"
+HOME_URL="https://qynvix.org/"

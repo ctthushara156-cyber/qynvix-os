@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1224"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="15%" y1="10%" x2="85%" y2="90%">
+      <stop offset="0%" stop-color="#00e5ff"/>
+      <stop offset="52%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="slash" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#00e5ff"/>
+    </linearGradient>
+  </defs>
+  <!-- Obsidian Squircle -->
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg)" stroke="#1e293b" stroke-width="2.5"/>
+  <!-- Outer subtle halo -->
+  <circle cx="62" cy="61" r="35" fill="none" stroke="#00e5ff" stroke-opacity="0.14" stroke-width="10"/>
+  <!-- Precision Geometric Q Ring -->
+  <circle cx="62" cy="61" r="30" fill="none" stroke="url(#ring)" stroke-width="11" stroke-linecap="round"/>
+  <!-- Precision Tail Slash -->
+  <line x1="72" y1="71" x2="96" y2="95" stroke="url(#slash)" stroke-width="11" stroke-linecap="round"/>
+  <!-- Inner Core Dot -->
+  <circle cx="62" cy="61" r="6" fill="#e0f2fe"/>
+</svg>

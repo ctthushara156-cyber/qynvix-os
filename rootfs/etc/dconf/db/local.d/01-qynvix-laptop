@@ -1,0 +1,38 @@
+# ==============================================================================
+# QYNVIX OS — Clean, Gesture-First GNOME Laptop Defaults & Custom Branding
+# ==============================================================================
+
+[org/gnome/desktop/peripherals/touchpad]
+tap-to-click=true
+natural-scroll=true
+two-finger-scrolling-enabled=true
+disable-while-typing=true
+speed=0.15
+
+[org/gnome/desktop/interface]
+show-battery-percentage=true
+color-scheme='prefer-dark'
+clock-show-weekday=true
+
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/qynvix/qynvix-light.png'
+picture-uri-dark='file:///usr/share/backgrounds/qynvix/qynvix-dark.png'
+picture-options='zoom'
+primary-color='#070b14'
+secondary-color='#0f172a'
+
+[org/gnome/mutter]
+experimental-features=['scale-monitor-framebuffer', 'variable-refresh-rate']
+center-new-windows=true
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/qynvix/qynvix-dark.png'
+picture-options='zoom'
+lock-enabled=true
+lock-delay=uint32 10
+
+[org/gnome/desktop/privacy]
+report-technical-problems=false
+remove-old-temp-files=true
+remove-old-trash-files=true
+old-files-age=uint32 14

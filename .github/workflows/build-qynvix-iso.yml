@@ -1,0 +1,130 @@
+# ==============================================================================
+# QYNVIX OS — Automated Signed OCI Update + Bootable ISO Pipeline (GitHub Actions)
+# ==============================================================================
+# Builds QYNVIX Universal & QYNVIX NVIDIA Edition images on clean Linux runners,
+# signs each atomic OS image using Sigstore/Cosign, and exports bootable ISOs.
+# ==============================================================================
+name: Build & Sign QYNVIX OS (ISO + Atomic Updates)
+
+on:
+  workflow_dispatch:
+    inputs:
+      edition:
+        description: "Which QYNVIX edition ISO to build"
+        required: true
+        default: "universal"
+        type: choice
+        options:
+          - universal
+          - nvidia
+          - both
+  schedule:
+    # Weekly automatic security rebuild so installed laptops get fresh security patches
+    - cron: '0 3 * * 0'
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write # Required for keyless Sigstore/Cosign cryptographic signing
+
+jobs:
+  build-qynvix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: ${{ (github.event_name == 'workflow_dispatch' && inputs.edition == 'nvidia') && fromJSON('["nvidia"]') || ((github.event_name == 'workflow_dispatch' && inputs.edition == 'both') && fromJSON('["universal","nvidia"]') || fromJSON('["universal"]')) }}
+    steps:
+      - name: Checkout QYNVIX repository
+        uses: actions/checkout@v4
+
+      - name: Maximize runner disk space for OS image & ISO build
+        run: |
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/lib/android \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/.ghcup \
+            /usr/share/swift
+          sudo docker system prune -af 2>/dev/null || true
+          df -h
+
+      - name: Install Podman & Cosign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman
+          curl -sSL https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64 -o /tmp/cosign
+          chmod +x /tmp/cosign
+          sudo mv /tmp/cosign /usr/local/bin/cosign
+          podman --version
+          cosign version
+
+      - name: Log in to Container Registry (ghcr.io)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
+          echo "${{ secrets.GITHUB_TOKEN }}" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Configure QYNVIX OTA Registry Channel
+        run: |
+          REPO_OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          REPO_NAME_LOWER="$(echo "${GITHUB_REPOSITORY#*/}" | tr '[:upper:]' '[:lower:]')"
+          cat > rootfs/etc/qynvix/update-channel.conf <<EOF
+          QYNVIX_REGISTRY="ghcr.io/${REPO_OWNER_LOWER}"
+          QYNVIX_STANDARD_IMAGE="${REPO_NAME_LOWER}:latest"
+          QYNVIX_NVIDIA_IMAGE="${REPO_NAME_LOWER}-nvidia:latest"
+          EOF
+
+      - name: Build & Push QYNVIX Atomic OS Image (${{ matrix.edition }})
+        run: |
+          BASE_IMG="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
+          sudo podman build --pull=newer -t "${BASE_IMG}" -f Containerfile .
+
+          if [ "${{ matrix.edition }}" = "nvidia" ]; then
+            TARGET_IMG="ghcr.io/${GITHUB_REPOSITORY,,}-nvidia:latest"
+            ISO_NAME="QYNVIX-NVIDIA-x86_64.iso"
+            sudo podman build --build-arg "BASE_IMAGE=${BASE_IMG}" -t "${TARGET_IMG}" -f Containerfile.nvidia .
+          else
+            TARGET_IMG="${BASE_IMG}"
+            ISO_NAME="QYNVIX-x86_64.iso"
+          fi
+
+          sudo podman push --digestfile=/tmp/digest.txt "${TARGET_IMG}"
+          DIGEST="$(cat /tmp/digest.txt)"
+          echo "TARGET_IMG=${TARGET_IMG}" >> "$GITHUB_ENV"
+          echo "IMAGE_REF=${TARGET_IMG}@${DIGEST}" >> "$GITHUB_ENV"
+          echo "ISO_NAME=${ISO_NAME}" >> "$GITHUB_ENV"
+          df -h
+
+      - name: Sign QYNVIX Image with Sigstore/Cosign
+        run: |
+          cosign sign --yes "${IMAGE_REF}"
+
+      - name: Build Bootable QYNVIX ISO (${{ matrix.edition }})
+        run: |
+          mkdir -p output
+          sudo podman run --rm --privileged \
+            -v "$(pwd)/config/iso-config.toml:/config.toml:ro" \
+            -v "$(pwd)/output:/output" \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type anaconda-iso \
+            --local \
+            "${TARGET_IMG}"
+          sudo mv output/bootiso/install.iso "output/bootiso/${ISO_NAME}"
+          sudo chown -R "$(id -u):$(id -g)" output/
+          (cd output/bootiso && sha256sum "${ISO_NAME}" > "${ISO_NAME}.sha256")
+          ls -lh output/bootiso/
+
+      - name: Upload Bootable QYNVIX ISO Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QYNVIX-${{ matrix.edition }}-x86_64-ISO
+          compression-level: 0
+          path: |
+            output/bootiso/*.iso
+            output/bootiso/*.sha256
+          retention-days: 14

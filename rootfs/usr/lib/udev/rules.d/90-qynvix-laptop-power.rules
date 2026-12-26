@@ -1,0 +1,14 @@
+# ==============================================================================
+# QYNVIX OS — Safe Laptop Power & Peripheral Runtime PM Rules
+# ==============================================================================
+# Keeps HID input devices (USB mice, keyboards, receivers) snappy while letting
+# storage controllers and unused PCI bridges enter low-power sleep states.
+
+# Prevent USB HID mice/keyboards from lagging due to aggressive autosuspend
+ACTION=="add", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="03", TEST=="../power/control", ATTR{../power/control}="on"
+
+# Enable PCI runtime power management for Intel/AMD audio & non-HID controllers
+ACTION=="add", SUBSYSTEM=="pci", ATTR{power/control}=="on", ATTR{class}=="0x040300", ATTR{power/control}="auto"
+
+# Enable SATA ALPM (med_power_with_dipm is safe & high-efficiency on laptops)
+ACTION=="add", SUBSYSTEM=="scsi_host", KERNEL=="host*", ATTR{link_power_management_policy}=="*", ATTR{link_power_management_policy}="med_power_with_dipm"

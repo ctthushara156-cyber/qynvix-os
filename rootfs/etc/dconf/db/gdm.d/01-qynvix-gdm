@@ -1,0 +1,12 @@
+[org/gnome/login-screen]
+logo='/usr/share/plymouth/themes/qynvix/watermark.png'
+banner-message-enable=false
+disable-user-list=false
+
+[org/gnome/desktop/interface]
+color-scheme='prefer-dark'
+show-battery-percentage=true
+
+[org/gnome/desktop/peripherals/touchpad]
+tap-to-click=true
+natural-scroll=true

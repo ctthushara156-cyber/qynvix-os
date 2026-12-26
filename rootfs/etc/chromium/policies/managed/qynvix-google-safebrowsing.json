@@ -1,0 +1,11 @@
+{
+  "SafeBrowsingProtectionLevel": 2,
+  "SafeBrowsingProxiedRealTimeChecksAllowed": true,
+  "HttpsOnlyMode": "force_enabled",
+  "DnsOverHttpsMode": "automatic",
+  "SitePerProcess": true,
+  "BlockThirdPartyCookies": true,
+  "PasswordLeakDetectionEnabled": true,
+  "ExtensionInstallBlocklist": [],
+  "DownloadRestrictions": 1
+}

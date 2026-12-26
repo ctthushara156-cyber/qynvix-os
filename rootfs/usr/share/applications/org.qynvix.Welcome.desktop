@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=QYNVIX Welcome & Drivers
+Comment=Hardware auto-driver status, firmware checks, and atomic security center
+Exec=/usr/bin/qynvix-welcome
+Icon=org.qynvix.Welcome
+Terminal=false
+Type=Application
+Categories=System;Settings;
+StartupNotify=true
+Keywords=QYNVIX;Drivers;Security;Updates;Hardware;Welcome;

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=QYNVIX First-Login Welcome
+Comment=Shows QYNVIX Welcome & Auto-Driver Status on first login
+Exec=/usr/bin/qynvix-welcome --firstboot
+Icon=org.qynvix.Welcome
+Terminal=false
+Type=Application
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=GNOME;
