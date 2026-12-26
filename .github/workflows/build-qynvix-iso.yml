@@ -31,7 +31,8 @@ permissions:
 
 jobs:
   build-qynvix:
-    runs-on: ubuntu-latest
+    # Pin to ubuntu-24.04 (kernel 6.17) to avoid upstream osbuild/osbuild#2579 kernel 7.0 open_tree EPERM bug on ubuntu-26.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
