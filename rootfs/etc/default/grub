@@ -3,6 +3,6 @@ GRUB_DISTRIBUTOR="QYNVIX"
 GRUB_DEFAULT=saved
 GRUB_DISABLE_SUBMENU=true
 GRUB_TERMINAL_OUTPUT="gfxterm"
-GRUB_CMDLINE_LINUX="quiet splash"
+GRUB_CMDLINE_LINUX="quiet splash firmware_class.path=/usr/lib/qynvix/firmware"
 GRUB_DISABLE_RECOVERY="false"
 GRUB_ENABLE_BLSCFG=true

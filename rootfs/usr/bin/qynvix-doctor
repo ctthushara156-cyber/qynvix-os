@@ -111,21 +111,30 @@ fi
 # ------------------------------------------------------------------------------
 # 2. Storage, PCIe & Firmware Load Checks
 # ------------------------------------------------------------------------------
-section "2. Storage, Buses & Kernel Firmware"
+section "2. Storage, Buses & QYNVIX Firmware"
 
 SYS_VENDOR="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || echo Generic)"
-SYS_MODEL="$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo Laptop)"
-check_pass "Laptop Platform" "${SYS_VENDOR} ${SYS_MODEL}"
+SYS_MODEL="$(cat /sys/class/dmi/id/product_name 2>/dev/null || echo Computer)"
+check_pass "Computer Platform" "${SYS_VENDOR} ${SYS_MODEL}"
 
 STORAGE_DEVS="$(lsblk -d -n -o NAME,TRAN,MODEL 2>/dev/null | tr '\n' ';' | sed 's/;$/ /' || echo none)"
 check_pass "Storage Devices" "${STORAGE_DEVS}"
 
+if [ -d /usr/lib/qynvix/firmware ] && [ -r /usr/lib/qynvix/firmware-manifest.json ]; then
+  QFW_INFO="$(python3 -c 'import json; d=json.load(open("/usr/lib/qynvix/firmware-manifest.json")); print(f"{d[\"name\"]} {d[\"version\"]} ({d[\"blob_count\"]} blobs at {d[\"path\"]})")' 2>/dev/null || echo 'QYNVIX Firmware (/usr/lib/qynvix/firmware)')"
+  check_pass "QYNVIX Firmware Bundle" "${QFW_INFO}"
+elif [ -d /usr/lib/qynvix/firmware ]; then
+  check_pass "QYNVIX Firmware Bundle" "Active at /usr/lib/qynvix/firmware"
+else
+  check_warn "QYNVIX Firmware Bundle" "/usr/lib/qynvix/firmware path not found"
+fi
+
 if [ -n "${DMESG_BUF}" ]; then
   FW_MISSING="$(echo "${DMESG_BUF}" | grep -iE 'Direct firmware load.*failed|failed to load firmware' | head -n 3 || true)"
   if [ -z "${FW_MISSING}" ]; then
-    check_pass "Kernel Firmware Loading" "No missing firmware errors in dmesg"
+    check_pass "QYNVIX Firmware Loading" "No missing firmware errors in dmesg"
   else
-    check_warn "Kernel Firmware Loading" "Missing firmware entries detected: ${FW_MISSING}"
+    check_warn "QYNVIX Firmware Loading" "Missing firmware entries detected: ${FW_MISSING}"
   fi
 else
   check_warn "Kernel dmesg Audit" "Run with 'sudo qynvix-doctor' to inspect kernel error logs"

@@ -23,6 +23,7 @@ APP_ID = "org.qynvix.Welcome"
 HW_PROFILE_PATH = Path("/var/lib/qynvix/hardware-profile.json")
 AUTO_DRIVER_PATH = Path("/var/lib/qynvix/auto-driver-status.json")
 TRIAL_PATH = Path("/var/lib/qynvix/trial.json")
+FIRMWARE_MANIFEST_PATH = Path("/usr/lib/qynvix/firmware-manifest.json")
 STATE_FILE = Path.home() / ".config" / "qynvix" / "welcome-state.json"
 
 
@@ -227,7 +228,7 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
         # Header Actions
         ctrl_group = Adw.PreferencesGroup(
             title="Automatic Hardware & Driver Engine",
-            description="QYNVIX automatically loads full linux-firmware, GPU acceleration, SOF audio, and vendor thermal tuning.",
+            description="QYNVIX automatically loads QYNVIX Firmware, GPU acceleration, SOF/HDA audio, Ethernet/Wi-Fi, and thermal tuning.",
         )
 
         scan_row = Adw.ActionRow(
@@ -290,6 +291,10 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
         self.wifi_row = Adw.ActionRow(title="Wi-Fi, Bluetooth & Audio DSP", subtitle="Detecting...")
         self.wifi_row.add_prefix(Gtk.Image.new_from_icon_name("network-wireless-symbolic"))
         self.hw_group.add(self.wifi_row)
+
+        self.qfw_row = Adw.ActionRow(title="QYNVIX Firmware", subtitle="Checking /usr/lib/qynvix/firmware...")
+        self.qfw_row.add_prefix(Gtk.Image.new_from_icon_name("drive-multidisk-symbolic"))
+        self.hw_group.add(self.qfw_row)
 
         page.add(self.hw_group)
         return page
@@ -383,6 +388,7 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
             "profile": profile,
             "auto_driver": load_json_file(AUTO_DRIVER_PATH),
             "trial": load_json_file(TRIAL_PATH),
+            "firmware_manifest": load_json_file(FIRMWARE_MANIFEST_PATH),
             "pipewire": pw_state or "unknown",
             "power": power_prof or "Balanced",
             "selinux": selinux or "Unknown",
@@ -409,6 +415,16 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
             self.autodriver_row.set_subtitle(ad.get("detail", "Hardware drivers active"))
         else:
             self.autodriver_row.set_subtitle("Universal laptop & desktop drivers loaded automatically")
+
+        qfw = data.get("firmware_manifest")
+        if qfw:
+            qfw_name = qfw.get("name", "QYNVIX Firmware")
+            qfw_ver = qfw.get("version", "1.1")
+            qfw_path = qfw.get("path", "/usr/lib/qynvix/firmware")
+            qfw_cnt = qfw.get("blob_count", 0)
+            self.qfw_row.set_subtitle(f"{qfw_name} {qfw_ver}  •  {qfw_path}  •  {qfw_cnt} hardware firmware modules")
+        else:
+            self.qfw_row.set_subtitle("QYNVIX Firmware active (/usr/lib/qynvix/firmware)")
 
         p = data["profile"]
         if p:

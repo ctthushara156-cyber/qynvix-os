@@ -10,7 +10,7 @@ on:
       release_tag:
         description: "Permanent GitHub Release tag for 1.5 GB resumable parts"
         required: true
-        default: "v1.0-trial"
+        default: "v1.1-trial"
         type: string
   schedule:
     - cron: '0 3 * * 0'
@@ -133,7 +133,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ inputs.release_tag || 'v1.0-trial' }}"
+          TAG="${{ inputs.release_tag || 'v1.1-trial' }}"
           mkdir -p release-assets
           cp "output/bootiso/${ISO_NAME}.sha256" release-assets/
           split -b 1500M -d -a 2 "output/bootiso/${ISO_NAME}" "release-assets/${ISO_NAME}.part."
@@ -144,7 +144,7 @@ jobs:
           ## QYNVIX — Universal Laptop & Desktop Trial Edition (1278 Days)
 
           - **Pure QYNVIX Branding:** Uses `QYNVIX` identity throughout installation, boot splash, login screen, and desktop.
-          - **Universal Laptop & Desktop Support:** Pre-bundled drivers & firmware for Intel/AMD GPUs + VA-API/Vulkan video acceleration, Wired Ethernet, Wi-Fi, Bluetooth, PipeWire + SOF/HDA/USB Audio, Thunderbolt/USB4, Printers/Scanners (`cups`/`hplip`/`sane`), Motherboard Sensors, and `fwupd` firmware updates.
+          - **QYNVIX Firmware (`/usr/lib/qynvix/firmware`):** Unified QYNVIX Firmware bundle (`firmware_class.path=/usr/lib/qynvix/firmware`) covering Intel/AMD GPUs + VA-API/Vulkan video acceleration, Wired Ethernet, Wi-Fi, Bluetooth, PipeWire + SOF/HDA/USB Audio, Thunderbolt/USB4, Printers/Scanners (`cups`/`hplip`/`sane`), Motherboard Sensors, and `fwupd` firmware updates.
           - **Post-Install Auto-Driver Provisioner:** Automatically detects laptop/desktop hardware after installation, refreshes LVFS firmware, and auto-stages the signed **QYNVIX NVIDIA** driver layer when an NVIDIA GPU is detected online.
           - **1278-Day Trial Edition:** Non-destructive 1278-day trial starting on first boot after installation (`qynvix-trial-status` / QYNVIX Welcome Center).
           - **High Security:** Immutable rootfs, SELinux Enforcing, `firewalld`, kernel hardening, Google Safe Browsing Enhanced Protection, and Sigstore-signed automatic atomic updates.

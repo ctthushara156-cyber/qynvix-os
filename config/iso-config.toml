@@ -10,4 +10,4 @@ description = "QYNVIX OS Flagship Laptop Installer ISO"
 version = "1.0.0"
 
 [customizations.kernel]
-append = "quiet splash"
+append = "quiet splash firmware_class.path=/usr/lib/qynvix/firmware"

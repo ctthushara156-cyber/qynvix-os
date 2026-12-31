@@ -87,7 +87,7 @@ RUN set -eux; \
 # 2. Copy QYNVIX rootfs overlays AFTER package install so QYNVIX identity & configs always take precedence
 COPY rootfs/ /
 
-# 3. Set permissions on QYNVIX scripts/apps, assemble Plymouth theme assets & update GNOME dconf/icon caches
+# 3. Set permissions on QYNVIX scripts/apps, configure QYNVIX Firmware namespace, assemble Plymouth & update caches
 RUN set -eux; \
     chmod 0755 \
       /usr/lib/qynvix/qynvix-hw-detect.sh \
@@ -105,6 +105,16 @@ RUN set -eux; \
       /usr/lib/systemd/system/qynvix-auto-driver.service \
       /usr/lib/systemd/system/qynvix-trial-guard.service \
       /usr/lib/systemd/system/qynvix-trial-guard.timer; \
+    # Expose unified QYNVIX Firmware path (/usr/lib/qynvix/firmware -> /usr/lib/firmware),
+    # preserve redistributable hardware vendor licenses, and generate QYNVIX Firmware manifest
+    ln -sfn ../firmware /usr/lib/qynvix/firmware; \
+    mkdir -p /usr/share/licenses/qynvix-firmware; \
+    for lic in /usr/share/licenses/*firmware*; do \
+      [ -d "${lic}" ] && cp -an "${lic}/." /usr/share/licenses/qynvix-firmware/ || true; \
+    done; \
+    FW_COUNT="$(find -L /usr/lib/qynvix/firmware -type f | wc -l)"; \
+    printf '{\n  "name": "QYNVIX Firmware",\n  "version": "1.1",\n  "path": "/usr/lib/qynvix/firmware",\n  "blob_count": %s\n}\n' "${FW_COUNT}" > /usr/lib/qynvix/firmware-manifest.json; \
+    chmod 0644 /usr/lib/qynvix/firmware-manifest.json; \
     if [ -d /usr/share/plymouth/themes/spinner ]; then \
       cp -an /usr/share/plymouth/themes/spinner/*.png /usr/share/plymouth/themes/qynvix/ || true; \
     fi; \
