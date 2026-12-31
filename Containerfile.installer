@@ -1,9 +1,9 @@
 # ==============================================================================
-# QYNVIX OS — Self-Contained Bootable Installer Runtime Container
+# QYNVIX — Self-Contained Bootable Installer Runtime Container (100% Pure QYNVIX)
 # ==============================================================================
 # Used ONLY at ISO build time as --bootc-ref for `image-builder build bootc-installer`.
-# Boots the installer environment on target laptops and deploys the pure, signed
-# QYNVIX OS payload (--bootc-installer-payload-ref) offline.
+# Boots the installer environment with pure QYNVIX branding and deploys the signed
+# QYNVIX Trial OS payload (--bootc-installer-payload-ref) offline.
 # ==============================================================================
 
 ARG BASE_IMAGE=localhost/qynvix:latest
@@ -44,6 +44,11 @@ RUN set -eux; \
       xorriso \
       zstd \
       xz; \
+    # Enforce pure QYNVIX product branding inside the Anaconda installer environment
+    mkdir -p /etc/anaconda/product.d; \
+    rm -f /etc/anaconda/product.d/fedora*.conf /etc/anaconda/product.d/silverblue*.conf || true; \
+    printf '[Product]\nproduct_name = QYNVIX\n\n[Base Product]\nproduct_name = QYNVIX\n' > /etc/anaconda/product.d/qynvix.conf; \
+    printf '[Main]\nProduct=QYNVIX\nVersion=1.0 Trial\nFinal=False\n' > /.buildstamp; \
     # Populate /boot/efi/EFI/fedora & /boot/grub2 (empty mountpoints in bootc base)
     # so osbuild's org.osbuild.grub2.iso stage finds shimx64.efi & gcdx64.efi,
     # and ensure /mnt & /etc/depmod.d are real directories for lorax runtime-postinstall.tmpl

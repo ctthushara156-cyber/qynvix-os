@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# QYNVIX Trial Status CLI
+# ==============================================================================
+set -euo pipefail
+TRIAL_FILE="/var/lib/qynvix/trial.json"
+
+if [ ! -r "${TRIAL_FILE}" ]; then
+  echo "QYNVIX Trial status not initialized yet (1278-day trial begins on first boot)."
+  exit 0
+fi
+
+python3 - <<'PY'
+import json
+from pathlib import Path
+d = json.loads(Path("/var/lib/qynvix/trial.json").read_text(encoding="utf-8"))
+print(f"OS Edition     : {d.get('edition', 'QYNVIX Trial')}")
+print(f"Trial Status   : {d.get('status', 'unknown').upper()}")
+print(f"Total Duration : {d.get('trial_days_total', 1278)} days")
+print(f"Days Remaining : {d.get('days_remaining', 0)} days")
+print(f"Installed (UTC): {d.get('install_date_utc', 'unknown')}")
+print(f"Expires   (UTC): {d.get('expiry_date_utc', 'unknown')}")
+PY

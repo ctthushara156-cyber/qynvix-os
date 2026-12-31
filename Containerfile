@@ -1,12 +1,14 @@
 # ==============================================================================
-# QYNVIX OS — Flagship Universal Laptop OS (Atomic OCI / bootc Image)
+# QYNVIX — Universal Laptop & Desktop OS (Trial Edition — 1278 Days)
 # ==============================================================================
-# Desktop   : GNOME (Wayland-first, gesture-native laptop UX)
+# Desktop   : GNOME Wayland (clean, gesture-first UX for laptops & desktops)
+# Hardware  : Universal x86_64 Laptop & Desktop Drivers + Post-Install Auto-Driver
+#             Engine (Intel/AMD/NVIDIA, VA-API/Vulkan, Ethernet, Wi-Fi, BT,
+#             PipeWire + SOF/HDA/USB Audio, Thunderbolt/USB4, Printers/Scanners,
+#             Motherboard Sensors, fwupd LVFS)
 # Security  : Immutable rootfs, SELinux Enforcing, Firewalld, Kernel Hardening,
 #             Google Safe Browsing Enhanced Protection, Signed Atomic OTA Updates
-# Hardware  : Full linux-firmware, Intel/AMD GPUs + VA-API/Vulkan Hardware Video
-#             Decode, SOF Audio, Wi-Fi/BT/WWAN, Thunderbolt/USB4, fwupd LVFS,
-#             Automated Hardware & Driver Detection Engine
+# Trial     : 1278-day non-destructive Trial lifecycle guard
 # ==============================================================================
 
 ARG BASE_RELEASE=43
@@ -14,12 +16,12 @@ FROM quay.io/fedora-ostree-desktops/silverblue:${BASE_RELEASE}
 
 LABEL containers.bootc=1 \
       ostree.bootable=1 \
-      org.opencontainers.image.title="QYNVIX OS" \
-      org.opencontainers.image.description="Flagship universal laptop OS with GNOME Wayland, automated hardware enablement, hardware video codecs, and hardened atomic security updates." \
-      org.opencontainers.image.vendor="QYNVIX Project"
+      org.opencontainers.image.title="QYNVIX" \
+      org.opencontainers.image.description="Universal laptop and desktop OS with automated post-install driver provisioning, hardened atomic security updates, and 1278-day trial edition." \
+      org.opencontainers.image.vendor="QYNVIX"
 
-# 1. Enable multimedia hardware-acceleration repos & install universal laptop drivers, codecs,
-#    power/thermal management, security, Plymouth, and GTK4 Welcome dependencies
+# 1. Enable multimedia hardware-acceleration repos & install universal laptop + desktop drivers,
+#    codecs, printers/scanners, sensors, power/thermal, security, Plymouth, and GTK4 Welcome deps
 RUN set -eux; \
     REL="$(rpm -E %fedora)"; \
     dnf install -y \
@@ -28,10 +30,12 @@ RUN set -eux; \
     dnf install -y --setopt=install_weak_deps=False --skip-unavailable \
       linux-firmware \
       alsa-sof-firmware \
+      alsa-firmware \
       alsa-ucm \
       fwupd \
       pciutils \
       usbutils \
+      lm_sensors \
       bolt \
       iio-sensor-proxy \
       fprintd \
@@ -39,6 +43,8 @@ RUN set -eux; \
       NetworkManager-wifi \
       NetworkManager-bluetooth \
       NetworkManager-wwan \
+      NetworkManager-ppp \
+      NetworkManager-adsl \
       ModemManager \
       usb_modeswitch \
       bluez \
@@ -46,6 +52,11 @@ RUN set -eux; \
       iw \
       rfkill \
       ethtool \
+      cups \
+      cups-filters \
+      hplip \
+      sane-backends \
+      mesa-dri-drivers \
       mesa-vulkan-drivers \
       intel-media-driver \
       libva-intel-driver \
@@ -80,12 +91,20 @@ COPY rootfs/ /
 RUN set -eux; \
     chmod 0755 \
       /usr/lib/qynvix/qynvix-hw-detect.sh \
+      /usr/lib/qynvix/qynvix-auto-driver.sh \
       /usr/lib/qynvix/qynvix-switch-nvidia.sh \
+      /usr/lib/qynvix/qynvix-trial-guard.sh \
+      /usr/lib/qynvix/qynvix-trial-notifier.py \
       /usr/lib/qynvix/qynvix-welcome.py \
       /usr/lib/systemd/system-sleep/qynvix-resume-fix.sh \
       /usr/bin/qynvix-welcome \
-      /usr/bin/qynvix-doctor; \
-    chmod 0644 /usr/lib/systemd/system/qynvix-hw-detect.service; \
+      /usr/bin/qynvix-doctor \
+      /usr/bin/qynvix-trial-status; \
+    chmod 0644 \
+      /usr/lib/systemd/system/qynvix-hw-detect.service \
+      /usr/lib/systemd/system/qynvix-auto-driver.service \
+      /usr/lib/systemd/system/qynvix-trial-guard.service \
+      /usr/lib/systemd/system/qynvix-trial-guard.timer; \
     if [ -d /usr/share/plymouth/themes/spinner ]; then \
       cp -an /usr/share/plymouth/themes/spinner/*.png /usr/share/plymouth/themes/qynvix/ || true; \
     fi; \
@@ -93,34 +112,38 @@ RUN set -eux; \
     dconf update; \
     gtk-update-icon-cache -f -t /usr/share/icons/hicolor || true
 
-# 4. Rebuild universal (--no-hostonly) initramfs with QYNVIX Plymouth splash + laptop storage/bus drivers
+# 4. Rebuild universal (--no-hostonly) initramfs with QYNVIX Plymouth splash + laptop/desktop storage & bus drivers
 RUN set -eux; \
     for moddir in /usr/lib/modules/*; do \
       [ -d "${moddir}" ] || continue; \
       kver="$(basename "${moddir}")"; \
-      echo "Rebuilding QYNVIX initramfs for kernel ${kver}..."; \
+      echo "Rebuilding QYNVIX universal initramfs for kernel ${kver}..."; \
       DRACUT_NO_XATTR=1 dracut --no-hostonly --force --add plymouth "${moddir}/initramfs.img" "${kver}"; \
     done
 
-# 5. Enable core security, power, connectivity, firmware, and automatic atomic update services
+# 5. Enable core security, power, connectivity, printers, firmware, auto-driver, trial, and atomic update services
 RUN set -eux; \
     systemctl enable \
       firewalld.service \
       tuned.service \
       bluetooth.service \
       ModemManager.service \
+      cups.service \
       fwupd-refresh.timer \
       bootc-fetch-apply-updates.timer \
-      qynvix-hw-detect.service
+      qynvix-hw-detect.service \
+      qynvix-auto-driver.service \
+      qynvix-trial-guard.service \
+      qynvix-trial-guard.timer
 
-# 6. Enforce 100% pure QYNVIX OS Identity (scrub all upstream OS names & logos from runtime)
+# 6. Enforce 100% pure QYNVIX Identity (scrub all upstream OS names & logos from runtime)
 RUN set -eux; \
     ln -sf ../usr/lib/os-release /etc/os-release; \
-    printf 'QYNVIX OS 1.0 (Aurora)\n' > /usr/lib/system-release; \
+    printf 'QYNVIX\n' > /usr/lib/system-release; \
     ln -sf ../usr/lib/system-release /etc/system-release; \
     printf 'cpe:/o:qynvix:qynvix:1.0\n' > /usr/lib/system-release-cpe; \
     ln -sf ../usr/lib/system-release-cpe /etc/system-release-cpe; \
-    printf 'QYNVIX OS 1.0 (Aurora) \\S\nKernel \\r on \\m (\\l)\n\n' > /usr/lib/issue; \
+    printf 'QYNVIX (\\l)\n\n' > /usr/lib/issue; \
     cp -f /usr/lib/issue /usr/lib/issue.net; \
     ln -sf ../usr/lib/issue /etc/issue; \
     ln -sf ../usr/lib/issue.net /etc/issue.net; \

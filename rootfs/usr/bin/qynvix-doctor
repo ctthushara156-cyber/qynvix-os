@@ -282,6 +282,20 @@ else
   check_warn "Atomic Auto-Update Timer" "Not enabled"
 fi
 
+if [ -r /var/lib/qynvix/trial.json ]; then
+  TRIAL_SUMMARY="$(python3 -c 'import json; d=json.load(open("/var/lib/qynvix/trial.json")); print(f"{d[\"status\"].upper()} ({d[\"days_remaining\"]}/{d[\"trial_days_total\"]} days remaining, expires {d[\"expiry_date_utc\"]})")' 2>/dev/null || echo active)"
+  check_pass "QYNVIX Trial Status" "${TRIAL_SUMMARY}"
+else
+  check_warn "QYNVIX Trial Status" "1278-day trial not initialized yet"
+fi
+
+if [ -r /var/lib/qynvix/auto-driver-status.json ]; then
+  AD_SUMMARY="$(python3 -c 'import json; d=json.load(open("/var/lib/qynvix/auto-driver-status.json")); print(f"{d[\"state\"]}: {d[\"detail\"]}")' 2>/dev/null || echo complete)"
+  check_pass "Post-Install Auto-Drivers" "${AD_SUMMARY}"
+else
+  check_warn "Post-Install Auto-Drivers" "Not run yet (runs automatically on boot)"
+fi
+
 # ------------------------------------------------------------------------------
 # Optional Guided Suspend/Resume Hardware Test
 # ------------------------------------------------------------------------------

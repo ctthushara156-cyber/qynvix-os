@@ -1,0 +1,13 @@
+[Unit]
+Description=QYNVIX Post-Install Automatic Laptop & Desktop Driver Provisioner
+After=network-online.target qynvix-hw-detect.service
+Wants=network-online.target qynvix-hw-detect.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/qynvix/qynvix-auto-driver.sh
+RemainAfterExit=yes
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

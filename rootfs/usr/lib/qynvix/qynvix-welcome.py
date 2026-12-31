@@ -21,6 +21,8 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 APP_ID = "org.qynvix.Welcome"
 HW_PROFILE_PATH = Path("/var/lib/qynvix/hardware-profile.json")
+AUTO_DRIVER_PATH = Path("/var/lib/qynvix/auto-driver-status.json")
+TRIAL_PATH = Path("/var/lib/qynvix/trial.json")
 STATE_FILE = Path.home() / ".config" / "qynvix" / "welcome-state.json"
 
 
@@ -55,13 +57,17 @@ def save_welcome_state(state):
         pass
 
 
-def load_hw_profile():
+def load_json_file(path):
     try:
-        if HW_PROFILE_PATH.exists():
-            return json.loads(HW_PROFILE_PATH.read_text(encoding="utf-8"))
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         pass
     return None
+
+
+def load_hw_profile():
+    return load_json_file(HW_PROFILE_PATH)
 
 
 def make_badge(text, css_class="accent"):
@@ -140,12 +146,12 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
         logo.set_pixel_size(84)
         hero_box.append(logo)
 
-        title = Gtk.Label(label="Welcome to QYNVIX OS")
+        title = Gtk.Label(label="Welcome to QYNVIX")
         title.add_css_class("title-1")
         hero_box.append(title)
 
         subtitle = Gtk.Label(
-            label="Flagship Gesture-First Laptop OS  •  Auto-Drivers  •  Hardened Atomic Security"
+            label="Universal Laptop & Desktop OS  •  Auto-Drivers  •  Hardened Security  •  1278-Day Trial"
         )
         subtitle.add_css_class("dim-label")
         subtitle.set_wrap(True)
@@ -157,14 +163,22 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
 
         # Quick System Snapshot
         sys_group = Adw.PreferencesGroup(title="System Overview")
-        self.os_row = Adw.ActionRow(title="Operating System", subtitle="QYNVIX OS (Flagship Laptop Edition)")
+        self.os_row = Adw.ActionRow(title="Operating System", subtitle="QYNVIX (Universal Trial Edition)")
         self.os_row.add_prefix(Gtk.Image.new_from_icon_name("distributor-logo-symbolic"))
         sys_group.add(self.os_row)
 
+        self.trial_row = Adw.ActionRow(title="QYNVIX Trial License (1278 Days)", subtitle="Checking trial status...")
+        self.trial_row.add_prefix(Gtk.Image.new_from_icon_name("appointment-soon-symbolic"))
+        sys_group.add(self.trial_row)
+
+        self.autodriver_row = Adw.ActionRow(title="Post-Install Auto-Driver Status", subtitle="Checking automatic driver status...")
+        self.autodriver_row.add_prefix(Gtk.Image.new_from_icon_name("emblem-system-symbolic"))
+        sys_group.add(self.autodriver_row)
+
         session_type = os.environ.get("XDG_SESSION_TYPE", "wayland").capitalize()
         self.kernel_row = Adw.ActionRow(
-            title="Linux Kernel & Display",
-            subtitle=f"{platform.release()}  •  {session_type} Session",
+            title="System Session",
+            subtitle=f"QYNVIX  •  {session_type} Graphics",
         )
         self.kernel_row.add_prefix(Gtk.Image.new_from_icon_name("video-display-symbolic"))
         sys_group.add(self.kernel_row)
@@ -367,6 +381,8 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
 
         data = {
             "profile": profile,
+            "auto_driver": load_json_file(AUTO_DRIVER_PATH),
+            "trial": load_json_file(TRIAL_PATH),
             "pipewire": pw_state or "unknown",
             "power": power_prof or "Balanced",
             "selinux": selinux or "Unknown",
@@ -378,12 +394,29 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
         GLib.idle_add(self._apply_status_ui, data)
 
     def _apply_status_ui(self, data):
+        trial = data.get("trial")
+        if trial:
+            t_status = trial.get("status", "active").upper()
+            days_left = trial.get("days_remaining", 1278)
+            days_tot = trial.get("trial_days_total", 1278)
+            exp = trial.get("expiry_date_utc", "unknown")
+            self.trial_row.set_subtitle(f"{t_status} — {days_left} / {days_tot} days remaining (Expires: {exp})")
+        else:
+            self.trial_row.set_subtitle("QYNVIX 1278-Day Trial Edition (initializing)")
+
+        ad = data.get("auto_driver")
+        if ad:
+            self.autodriver_row.set_subtitle(ad.get("detail", "Hardware drivers active"))
+        else:
+            self.autodriver_row.set_subtitle("Universal laptop & desktop drivers loaded automatically")
+
         p = data["profile"]
         if p:
+            ff = p.get("form_factor", "computer").capitalize()
             vendor = p.get("sys_vendor", "Generic")
-            product = p.get("product_name", "Laptop")
+            product = p.get("product_name", "Computer")
             acpi = p.get("acpi_platform_profiles", "standard")
-            self.device_row.set_subtitle(f"{vendor} {product}  •  ACPI Profiles: {acpi}")
+            self.device_row.set_subtitle(f"[{ff}] {vendor} {product}  •  ACPI Profiles: {acpi}")
 
             cpu = p.get("cpu_vendor", "x86_64")
             self.cpu_row.set_subtitle(f"{cpu}  •  Active Power Profile: {data['power']}")
@@ -400,7 +433,7 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
                     rtd3 = " + RTD3 Battery Save" if gpu.get("nvidia_rtd3_active") else ""
                     gpu_parts.append(f"NVIDIA Open Driver Active{rtd3}")
                 else:
-                    gpu_parts.append("NVIDIA detected (Safe Open Fallback — NVIDIA Edition available)")
+                    gpu_parts.append("NVIDIA detected (Safe Open Fallback — Auto-Driver Layer Ready)")
                     show_nv_btn = True
             self.gpu_row.set_subtitle(", ".join(gpu_parts) if gpu_parts else "Standard KMS / Virtio Display")
             self.nvidia_switch_btn.set_visible(show_nv_btn)
@@ -412,11 +445,12 @@ class QynvixWelcomeWindow(Adw.ApplicationWindow):
                 else "Software Video Decode Fallback (VM or unaccelerated GPU)"
             )
 
+            eth = p.get("ethernet_vendor", "none").upper()
             wifi = p.get("wifi_vendor", "auto").upper()
             bt = "Ready" if p.get("bluetooth_present") else "Not Detected"
             audio_stack = p.get("audio_stack", "standard").upper()
             self.wifi_row.set_subtitle(
-                f"Wi-Fi: {wifi}  •  Bluetooth: {bt}  •  Audio: PipeWire ({data['pipewire'].capitalize()}, {audio_stack})"
+                f"Ethernet: {eth}  •  Wi-Fi: {wifi}  •  BT: {bt}  •  Audio: PipeWire ({data['pipewire'].capitalize()}, {audio_stack})"
             )
         else:
             self.device_row.set_subtitle("Profile not generated yet — click 'Scan Now' above")

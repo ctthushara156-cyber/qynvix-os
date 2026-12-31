@@ -1,0 +1,12 @@
+[Unit]
+Description=QYNVIX 1278-Day Trial Lifecycle Guard
+After=local-fs.target systemd-timesyncd.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/qynvix/qynvix-trial-guard.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic QYNVIX 1278-Day Trial Status Check
+
+[Timer]
+OnBootSec=5m
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

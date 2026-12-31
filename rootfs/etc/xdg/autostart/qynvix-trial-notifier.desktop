@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=QYNVIX Trial Status Guard
+Comment=Checks QYNVIX 1278-day trial status on desktop login
+Exec=/usr/bin/python3 /usr/lib/qynvix/qynvix-trial-notifier.py
+Icon=org.qynvix.Welcome
+Terminal=false
+Type=Application
+X-GNOME-Autostart-enabled=true
+OnlyShowIn=GNOME;
