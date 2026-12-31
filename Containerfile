@@ -11,7 +11,7 @@
 # Trial     : 1278-day non-destructive Trial lifecycle guard
 # ==============================================================================
 
-ARG BASE_RELEASE=43
+ARG BASE_RELEASE=45
 FROM quay.io/fedora-ostree-desktops/silverblue:${BASE_RELEASE}
 
 LABEL containers.bootc=1 \
